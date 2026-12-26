@@ -74,6 +74,27 @@ jobs:
           echo "===== Own project ====="
           ls -la project
 
+      
+      - name: Build Sherpa-ONNX ARM64
+        run: |
+          export ANDROID_NDK="$ANDROID_HOME/ndk/27.3.13750724"
+          export BUILD_SHARED_LIBS=ON
+          export SHERPA_ONNX_ENABLE_TTS=ON
+          export SHERPA_ONNX_ENABLE_JNI=ON
+          export SHERPA_ONNX_ENABLE_SPEAKER_DIARIZATION=OFF
+          export SHERPA_ONNX_ENABLE_TESTS=OFF
+          export SHERPA_ONNX_ENABLE_CHECK=OFF
+
+          cd sherpa-onnx
+          bash build-android-arm64-v8a.sh
+
+      - name: Upload ARM64 native libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: sherpa-onnx-arm64-libs
+          path: sherpa-onnx/build-android-arm64-v8a/install/lib/*.so
+          if-no-files-found: error
+
       - name: Upload source verification
         uses: actions/upload-artifact@v4
         with:
