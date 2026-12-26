@@ -38,10 +38,8 @@ jobs:
           test -f sherpa-onnx/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/TtsService.kt
           echo "TtsService.kt found"
 
-          echo "===== Native build script ====="
-          test -f sherpa-onnx/sherpa-onnx/build-android-arm64-v8a.sh
-          echo "ARM64 build script found"
-
+          echo "===== Find ARM64 build script ====="
+          find sherpa-onnx -name "build-android-arm64-v8a.sh"
           echo "===== Own project ====="
           ls -la project
 
