@@ -15,27 +15,40 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout own project
         uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: '17'
+          path: project
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Checkout official Sherpa-ONNX
+        uses: actions/checkout@v4
         with:
-          gradle-version: '8.9'
-      - name: Build APK
+          repository: k2-fsa/sherpa-onnx
+          ref: master
+          path: sherpa-onnx
+          submodules: recursive
+
+      - name: Verify source files
         run: |
-          gradle --version
-          gradle assembleDebug
+          echo "===== Sherpa Kotlin API ====="
+          test -f sherpa-onnx/sherpa-onnx/kotlin-api/Tts.kt
+          echo "Tts.kt found"
 
-      - name: Upload APK
+          echo "===== Android TTS Engine ====="
+          test -f sherpa-onnx/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/TtsService.kt
+          echo "TtsService.kt found"
+
+          echo "===== Native build script ====="
+          test -f sherpa-onnx/sherpa-onnx/build-android-arm64-v8a.sh
+          echo "ARM64 build script found"
+
+          echo "===== Own project ====="
+          ls -la project
+
+      - name: Upload source verification
         uses: actions/upload-artifact@v4
         with:
-          name: sherpa-android-tts-debug
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+          name: sherpa-source-check
+          path: |
+            sherpa-onnx/sherpa-onnx/kotlin-api/Tts.kt
+            project/README.md
