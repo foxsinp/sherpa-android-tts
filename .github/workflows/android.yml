@@ -129,8 +129,8 @@ jobs:
           echo "===== COPY TTS ENGINE SOURCE ====="
           mkdir -p "$APP/src/main/java/com/k2fsa/sherpa/onnx/tts/engine"
 
-          cp -a "$OFFICIAL/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/." \
-            "$APP/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/"
+          cp -RL "$OFFICIAL/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/." \
+          "$APP/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/"
 
           echo "===== COPY ANDROID RESOURCES ====="
           mkdir -p "$APP/src/main/res"
