@@ -152,6 +152,16 @@ jobs:
           grep -n "class TtsService" \
             "$APP/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/TtsService.kt"
 
+            # 检查重复的 Kotlin API
+      - name: Check duplicate Kotlin API
+        run: |
+          echo "===== FIND TTS API DEFINITIONS ====="
+          grep -R -n \
+            "OfflineTtsVitsModelConfig\|OfflineTtsMatchaModelConfig\|class OfflineTts" \
+            project/app/src/main/java
+
+          echo "===== FIND TTS KOTLIN FILES ====="
+          find project/app/src/main/java -name "Tts.kt" -type f -print
       # 11. 检查 APK 编译所需文件
       - name: Verify Android project
         working-directory: project
