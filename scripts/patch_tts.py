@@ -13,48 +13,54 @@ def fail(message):
     print("ERROR:", message)
     sys.exit(1)
 
-if not ENGINE.exists():
-    fail(f"找不到官方 TtsEngine.kt：{ENGINE}")
-
-if not MANIFEST.exists():
-    fail(f"找不到 AndroidManifest.xml：{MANIFEST}")
-
-# --------------------------------------------------
-# 1. 修改 TtsEngine：读取已导入的中文模型
-# --------------------------------------------------
+# 检查官方源码
+for path in (ENGINE, MANIFEST):
+    if not path.is_file():
+        fail(f"找不到必要文件：{path}")
 
 source = ENGINE.read_text(encoding="utf-8")
 
-anchor = "private fun initTts(context: Context) {"
-
+# 1. 在 getOfflineTtsConfig 之前设置模型参数。
+# 这样不会被前面的默认 null 赋值覆盖。
+anchor = "val config = getOfflineTtsConfig("
 if anchor not in source:
-    fail("TtsEngine.kt 中找不到 initTts()，官方源码结构可能已变化。")
+    fail("找不到 getOfflineTtsConfig，请检查官方 TtsEngine.kt。")
 
 config_code = '''
-        // 从应用私有目录读取用户导入的离线中文模型
+        // Sherpa 中文离线模型：从应用私有目录加载
         modelDir = context.getSharedPreferences(
             "sherpa_model", Context.MODE_PRIVATE
         ).getString("model_dir", null)
+
+        require(!modelDir.isNullOrBlank()) {
+            "尚未导入中文模型，请先打开应用选择模型文件夹"
+        }
+
+        require(
+            java.io.File(modelDir!!, "model.onnx").isFile &&
+            java.io.File(modelDir!!, "tokens.txt").isFile &&
+            java.io.File(modelDir!!, "lexicon.txt").isFile &&
+            java.io.File(modelDir!!, "rule.far").isFile
+        ) {
+            "中文模型文件不完整，请重新导入"
+        }
 
         modelName = "model.onnx"
         acousticModelName = null
         vocoder = null
         voices = null
         ruleFsts = null
-        ruleFars = modelDir?.let { "$it/rule.far" }
+        ruleFars = "$modelDir/rule.far"
         lexicon = "lexicon.txt"
         lang = "zho"
         lang2 = null
 
-        require(!modelDir.isNullOrBlank()) {
-            "尚未导入中文模型，请先打开 Sherpa Offline TTS 并选择模型文件夹"
-        }
 '''
 
 if "sherpa_model" not in source:
-    source = source.replace(anchor, anchor + "\n" + config_code, 1)
+    source = source.replace(anchor, config_code + anchor, 1)
 
-# 使用文件系统加载模型，而不是 APK assets
+# 2. 使用文件系统加载，而不是 APK assets
 pattern = (
     r'tts\s*=\s*OfflineTts\s*\(\s*'
     r'assetManager\s*=\s*assets\s*,\s*'
@@ -69,15 +75,12 @@ source, count = re.subn(
 )
 
 if count == 0 and "OfflineTts(config = config)" not in source:
-    fail("没有找到 OfflineTts 的初始化语句，请检查官方 TtsEngine.kt。")
+    fail("找不到 OfflineTts 初始化语句，停止修改。")
 
 ENGINE.write_text(source, encoding="utf-8")
 print("已修改 TtsEngine.kt")
 
-# --------------------------------------------------
-# 2. 创建模型文件夹导入界面
-# --------------------------------------------------
-
+# 3. 创建模型文件夹导入界面
 setup_code = r'''package com.k2fsa.sherpa.onnx.tts.engine
 
 import android.app.Activity
@@ -125,7 +128,7 @@ class ModelSetupActivity : Activity() {
         }
 
         val info = TextView(this).apply {
-            text = "\n首次使用需要导入中文模型。\n\n" +
+            text = "首次使用需要导入中文模型。\n\n" +
                 "请先解压 vits-icefall-zh-aishell3.tar.bz2，" +
                 "然后选择解压得到的模型文件夹。\n\n" +
                 "文件夹内应有 model.onnx、tokens.txt、" +
@@ -147,6 +150,7 @@ class ModelSetupActivity : Activity() {
         setContentView(layout)
     }
 
+    @Deprecated("Deprecated in Android")
     override fun onActivityResult(
         requestCode: Int,
         resultCode: Int,
@@ -166,6 +170,7 @@ class ModelSetupActivity : Activity() {
 
         try {
             val destination = File(filesDir, "models/$MODEL_NAME")
+
             if (destination.exists()) {
                 destination.deleteRecursively()
             }
@@ -177,8 +182,8 @@ class ModelSetupActivity : Activity() {
             if (!isModelReady(destination.absolutePath)) {
                 destination.deleteRecursively()
                 showError(
-                    "模型文件不完整。\n请确认选择的是解压后的模型文件夹，" +
-                    "而不是压缩包或上一级文件夹。"
+                    "模型文件不完整。请确认选择的是包含 model.onnx、" +
+                    "tokens.txt、lexicon.txt 和 rule.far 的文件夹。"
                 )
                 return
             }
@@ -279,8 +284,7 @@ class ModelSetupActivity : Activity() {
     }
 
     private fun openMain() {
-        val intent = Intent(this, MainActivity::class.java)
-        startActivity(intent)
+        startActivity(Intent(this, MainActivity::class.java))
         finish()
     }
 }
@@ -289,10 +293,7 @@ class ModelSetupActivity : Activity() {
 SETUP.write_text(setup_code, encoding="utf-8")
 print("已创建 ModelSetupActivity.kt")
 
-# --------------------------------------------------
-# 3. 修改 AndroidManifest：首次启动进入模型导入界面
-# --------------------------------------------------
-
+# 4. 修改 Manifest：首次启动进入模型导入界面
 ET.register_namespace(
     "android", "http://schemas.android.com/apk/res/android"
 )
@@ -304,7 +305,7 @@ root = tree.getroot()
 application = root.find("application")
 
 if application is None:
-    fail("AndroidManifest.xml 中找不到 application。")
+    fail("Manifest 中找不到 application。")
 
 main_activity = None
 
@@ -312,6 +313,7 @@ for activity in application.findall("activity"):
     name = activity.get(ANDROID + "name", "")
     if name.endswith(".MainActivity") or name == "MainActivity":
         main_activity = activity
+        break
 
 if main_activity is None:
     fail("Manifest 中找不到 MainActivity。")
@@ -335,7 +337,7 @@ for intent_filter in list(main_activity.findall("intent-filter")):
 
 main_activity.set(ANDROID + "exported", "false")
 
-# 避免重复添加
+# 避免重复添加导入 Activity
 for activity in list(application.findall("activity")):
     if activity.get(ANDROID + "name") == (
         "com.k2fsa.sherpa.onnx.tts.engine.ModelSetupActivity"
@@ -360,5 +362,6 @@ ET.SubElement(intent_filter, "category", {
 })
 
 tree.write(MANIFEST, encoding="utf-8", xml_declaration=True)
+
 print("已修改 AndroidManifest.xml")
-print("Sherpa 中文模型导入补丁完成")
+print("模型导入补丁完成")
