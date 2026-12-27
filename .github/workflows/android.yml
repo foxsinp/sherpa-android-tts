@@ -59,7 +59,7 @@ jobs:
           echo "ARM64 build script found"
 
           echo "===== ONNX Runtime script ====="
-          test -f sherpa-onnx/sherpa-onnx/build-android-onnxruntime.sh
+          test -f sherpa-onnx/build-android-onnxruntime.sh
           echo "ONNX Runtime script found"
 
       # 6. 检查 Android SDK 和 NDK
