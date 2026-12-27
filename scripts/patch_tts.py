@@ -444,7 +444,22 @@ service, count = old_supports.subn(
 
 if count != 1:
     fail("无法安全修改 TtsService.supports()")
+# 5.2.1 防止模型初始化失败导致 TTS 服务崩溃
+old_load = '''TtsEngine.createTts(application)
+            TextToSpeech.LANG_AVAILABLE'''
 
+new_load = '''try {
+                TtsEngine.createTts(application)
+                TextToSpeech.LANG_AVAILABLE
+            } catch (e: Exception) {
+                Log.e(TAG, "中文 TTS 初始化失败", e)
+                TextToSpeech.LANG_NOT_SUPPORTED
+            }'''
+
+if old_load not in service:
+    fail("找不到 onLoadLanguage() 初始化代码")
+
+service = service.replace(old_load, new_load, 1)
 # 5.3 防止系统查询语言时出现空指针
 old_language = 'return arrayOf(TtsEngine.lang!!, "", "")'
 new_language = 'return arrayOf(TtsEngine.lang ?: "", "", "")'
