@@ -192,6 +192,9 @@ jobs:
           path: sherpa-onnx/build-android-arm64-v8a/install/lib/*.so
           if-no-files-found: error
 
+      - name: Patch offline Chinese TTS
+        run: |
+          python3 scripts/patch_tts.py
       # 13. 编译 APK
       - name: Build APK
         working-directory: project
