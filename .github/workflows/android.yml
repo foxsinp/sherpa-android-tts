@@ -152,6 +152,12 @@ jobs:
           grep -n "class TtsService" \
             "$APP/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/TtsService.kt"
 
+                    echo "===== REMOVE DUPLICATE TTS API ====="
+          rm -f "$APP/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/Tts.kt"
+
+          echo "===== VERIFY CORE TTS API ====="
+          test -f "$APP/src/main/java/com/k2fsa/sherpa/onnx/Tts.kt"
+          test ! -f "$APP/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/Tts.kt"
             # 检查重复的 Kotlin API
       - name: Check duplicate Kotlin API
         run: |
