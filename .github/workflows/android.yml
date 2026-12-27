@@ -194,7 +194,7 @@ jobs:
 
       - name: Patch offline Chinese TTS
         run: |
-          python3 scripts/patch_tts.py
+          python3 project/scripts/patch_tts.py
       # 13. 编译 APK
       - name: Build APK
         working-directory: project
