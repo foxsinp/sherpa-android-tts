@@ -55,7 +55,7 @@ jobs:
           echo "TtsService.kt found"
 
           echo "===== ARM64 build script ====="
-          test -f sherpa-onnx/sherpa-onnx/build-android-arm64-v8a.sh
+          test -f sherpa-onnx/build-android-arm64-v8a.sh
           echo "ARM64 build script found"
 
           echo "===== ONNX Runtime script ====="
