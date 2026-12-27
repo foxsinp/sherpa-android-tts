@@ -19,7 +19,13 @@ for path in (ENGINE, MANIFEST):
         fail(f"找不到必要文件：{path}")
 
 source = ENGINE.read_text(encoding="utf-8")
-
+# 确保导入 Android Context
+if "import android.content.Context" not in source:
+    source = source.replace(
+        "package com.k2fsa.sherpa.onnx.tts.engine",
+        "package com.k2fsa.sherpa.onnx.tts.engine\n\nimport android.content.Context",
+        1
+    )
 # 1. 在 getOfflineTtsConfig 之前设置模型参数。
 # 这样不会被前面的默认 null 赋值覆盖。
 anchor = "val config = getOfflineTtsConfig("
