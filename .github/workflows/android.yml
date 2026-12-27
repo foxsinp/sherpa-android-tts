@@ -117,6 +117,36 @@ jobs:
           grep -n "class OfflineTts" \
             project/app/src/main/java/com/k2fsa/sherpa/onnx/Tts.kt
 
+      
+      - name: Integrate official Android TTS engine
+        run: |
+          OFFICIAL="sherpa-onnx/android/SherpaOnnxTtsEngine"
+          APP="project/app"
+
+          echo "===== COPY TTS ENGINE SOURCE ====="
+          mkdir -p "$APP/src/main/java/com/k2fsa/sherpa/onnx/tts/engine"
+          cp -a "$OFFICIAL/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/." \
+            "$APP/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/"
+
+          echo "===== COPY ANDROID RESOURCES ====="
+          mkdir -p "$APP/src/main/res"
+          cp -a "$OFFICIAL/app/src/main/res/." "$APP/src/main/res/"
+
+          echo "===== COPY MANIFEST ====="
+          cp "$OFFICIAL/app/src/main/AndroidManifest.xml" \
+            "$APP/src/main/AndroidManifest.xml"
+
+          echo "===== COPY GRADLE CONFIGURATION ====="
+          cp "$OFFICIAL/app/build.gradle.kts" "$APP/build.gradle.kts"
+          cp "$OFFICIAL/build.gradle.kts" project/build.gradle.kts
+          cp "$OFFICIAL/settings.gradle.kts" project/settings.gradle.kts
+          cp "$OFFICIAL/gradle.properties" project/gradle.properties
+
+          echo "===== VERIFY TTS SERVICE ====="
+          ls "$APP/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/"
+          grep -n "class TtsService" \
+            "$APP/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/TtsService.kt"
+
       - name: Upload ARM64 native libraries
         uses: actions/upload-artifact@v4
         with:
