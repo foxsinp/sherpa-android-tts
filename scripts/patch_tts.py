@@ -363,5 +363,178 @@ ET.SubElement(intent_filter, "category", {
 
 tree.write(MANIFEST, encoding="utf-8", xml_declaration=True)
 
+# --------------------------------------------------
+# 5. 修复系统 TTS 服务的空值和模型未导入问题
+# --------------------------------------------------
+
+SERVICE = JAVA / "TtsService.kt"
+
+if not SERVICE.is_file():
+    fail(f"找不到 TtsService.kt：{SERVICE}")
+
+service = SERVICE.read_text(encoding="utf-8")
+
+# 5.1 修改服务启动：只有模型存在时才初始化
+pattern = (
+    r'override fun onCreate\(\)\s*\{.*?'
+    r'(?=\n\s*override fun onDestroy\(\))'
+)
+
+replacement = '''override fun onCreate() {
+        Log.i(TAG, "onCreate tts service")
+        super.onCreate()
+
+        val modelDir = application.getSharedPreferences(
+            "sherpa_model", MODE_PRIVATE
+        ).getString("model_dir", null)
+
+        if (!modelDir.isNullOrBlank() &&
+            java.io.File(modelDir, "model.onnx").isFile &&
+            java.io.File(modelDir, "tokens.txt").isFile
+        ) {
+            runCatching {
+                TtsEngine.createTts(application)
+            }.onFailure {
+                Log.e(TAG, "中文模型初始化失败", it)
+            }
+        }
+    }
+
+    '''
+
+service, count = re.subn(
+    pattern, replacement, service, count=1, flags=re.S
+)
+
+if count != 1:
+    fail("无法安全修改 TtsService.onCreate()")
+
+# 5.2 允许已导入模型的中文请求，并防止空值
+old_supports = re.compile(
+    r'private fun supports\(lang: String\): Boolean\s*=\s*'
+    r'lang == TtsEngine\.lang \|\| lang == TtsEngine\.lang2 \|\| isPali\(\)'
+)
+
+new_supports = '''private fun supports(lang: String): Boolean {
+        val modelDir = getSharedPreferences(
+            "sherpa_model", MODE_PRIVATE
+        ).getString("model_dir", null)
+
+        val modelReady = !modelDir.isNullOrBlank() &&
+            java.io.File(modelDir, "model.onnx").isFile &&
+            java.io.File(modelDir, "tokens.txt").isFile &&
+            java.io.File(modelDir, "lexicon.txt").isFile &&
+            java.io.File(modelDir, "rule.far").isFile
+
+        return (lang == "zho" && modelReady) ||
+            lang == TtsEngine.lang ||
+            lang == TtsEngine.lang2 ||
+            isPali()
+    }'''
+
+service, count = old_supports.subn(
+    new_supports, service, count=1
+)
+
+if count != 1:
+    fail("无法安全修改 TtsService.supports()")
+
+# 5.3 防止系统查询语言时出现空指针
+old_language = 'return arrayOf(TtsEngine.lang!!, "", "")'
+new_language = 'return arrayOf(TtsEngine.lang ?: "", "", "")'
+
+if old_language not in service:
+    fail("找不到 onGetLanguage() 的原始代码")
+
+service = service.replace(old_language, new_language, 1)
+
+# 5.4 防止尚未初始化 TTS 时合成语音发生空指针
+old_tts = 'val tts = TtsEngine.tts!!'
+new_tts = '''val tts = TtsEngine.tts
+       if (tts == null) {
+           Log.e(TAG, "TTS 尚未初始化，无法合成语音")
+           callback.error()
+           return
+       }'''
+
+if old_tts not in service:
+    fail("找不到 TtsEngine.tts!! 初始化语句")
+
+service = service.replace(old_tts, new_tts, 1)
+
+SERVICE.write_text(service, encoding="utf-8")
+print("已修复 TtsService.kt")
+
+# --------------------------------------------------
+# 6. 修复 CheckVoiceData：检查中文模型是否真正存在
+# --------------------------------------------------
+
+CHECK = JAVA / "CheckVoiceData.kt"
+
+if not CHECK.is_file():
+    fail(f"找不到 CheckVoiceData.kt：{CHECK}")
+
+check_code = '''package com.k2fsa.sherpa.onnx.tts.engine
+
+import android.content.Intent
+import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import androidx.appcompat.app.AppCompatActivity
+import java.io.File
+
+class CheckVoiceData : AppCompatActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val modelDir = getSharedPreferences(
+            "sherpa_model", MODE_PRIVATE
+        ).getString("model_dir", null)
+
+        val ready = !modelDir.isNullOrBlank() &&
+            File(modelDir, "model.onnx").isFile &&
+            File(modelDir, "tokens.txt").isFile &&
+            File(modelDir, "lexicon.txt").isFile &&
+            File(modelDir, "rule.far").isFile
+
+        val resultIntent = Intent()
+
+        if (ready) {
+            resultIntent.putStringArrayListExtra(
+                TextToSpeech.Engine.EXTRA_AVAILABLE_VOICES,
+                arrayListOf("zho")
+            )
+            resultIntent.putStringArrayListExtra(
+                TextToSpeech.Engine.EXTRA_UNAVAILABLE_VOICES,
+                arrayListOf()
+            )
+
+            setResult(
+                TextToSpeech.Engine.CHECK_VOICE_DATA_PASS,
+                resultIntent
+            )
+        } else {
+            resultIntent.putStringArrayListExtra(
+                TextToSpeech.Engine.EXTRA_AVAILABLE_VOICES,
+                arrayListOf()
+            )
+            resultIntent.putStringArrayListExtra(
+                TextToSpeech.Engine.EXTRA_UNAVAILABLE_VOICES,
+                arrayListOf("zho")
+            )
+
+            setResult(
+                TextToSpeech.Engine.CHECK_VOICE_DATA_FAIL,
+                resultIntent
+            )
+        }
+
+        finish()
+    }
+}
+'''
+
+CHECK.write_text(check_code, encoding="utf-8")
+print("已修复 CheckVoiceData.kt")
+
 print("已修改 AndroidManifest.xml")
-print("模型导入补丁完成")
+print("模型导入和系统 TTS 服务补丁完成")
